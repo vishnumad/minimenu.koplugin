@@ -79,6 +79,29 @@ test("Up, Down and Press run the focused row; Back closes", function()
     eq(nil, H.sheet())
 end)
 
+test("holding a page arrow goes to the end; keys then focus a row of the shown page", function()
+    local rows = {}
+    for i = 1, 60 do
+        rows[i] = { label = "Row " .. i, run = function() end }
+    end
+    Sheet.show {
+        build = function()
+            return { title = "Long", rows = rows }
+        end,
+    }
+    H.drain()
+    local sheet = H.sheet()
+    local panel, pager = sheet.panel, sheet.panel.pager_rect
+    H.key("Down")
+    H.hold(pager.x + pager.w - 5, pager.y + 5)
+    eq(panel:pageCount(), panel.page)
+    H.key("Down")
+    eq(panel:pageCount(), panel.page, "focus stays on the shown page")
+    H.hold(pager.x + 5, pager.y + 5)
+    eq(1, panel.page)
+    H.key("Back")
+end)
+
 test("a tapped cell shows pressed before it runs, square away from the panel's corners", function()
     local ran = false
     local function cell(label)

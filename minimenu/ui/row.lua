@@ -3,7 +3,7 @@
 -- Only rows with a second action make room for it, so the others keep their
 -- trailing icons at the edge. Section rows are a caption with a rule; cells
 -- rows split the row into equal buttons; `indent` shifts a row right by that
--- many icon columns.
+-- many icon columns, and `font` is a font file to draw the label in.
 
 local Blitbuffer = require("ffi/blitbuffer")
 local IconWidget = require("ui/widget/iconwidget")
@@ -28,6 +28,8 @@ local function textWidget(text, face, opts)
         fgcolor = opts.fgcolor or Blitbuffer.COLOR_BLACK,
         max_width = opts.max_width,
         truncate_left = opts.truncate_left,
+        forced_height = opts.height,
+        forced_baseline = opts.baseline,
         padding = 0,
     }
 end
@@ -62,6 +64,18 @@ end
 local function valueWidget(value, cfg, fgcolor, max_width)
     if isIcon(value) then return RowView.iconWidget(value, cfg, fgcolor) end
     return textWidget(value, cfg.face, { fgcolor = fgcolor, max_width = max_width })
+end
+
+-- A row's own font is only opened here, once the row shows. Its label keeps the
+-- panel font's height and baseline, so rows line up whatever their fonts.
+local function labelWidget(row, cfg, fgcolor, max_width)
+    local opts = { fgcolor = fgcolor, max_width = max_width }
+    local face = row.font and require("ui/font"):getFace(row.font, cfg.face.orig_size)
+    if face then
+        local height, ascender = cfg.face.ftsize:getHeightAndAscender()
+        opts.height, opts.baseline = math.ceil(height), math.floor(ascender + 0.5)
+    end
+    return textWidget(row.label or "", face or cfg.face, opts)
 end
 
 function RowView.trailingText(row)
@@ -129,7 +143,7 @@ function RowView.build(row, cfg, cols, w)
     elseif cols.trail then
         label_w = label_w - cfg.icon_col
     end
-    view.label = textWidget(row.label or "", cfg.face, { fgcolor = fg, max_width = math.max(label_w, 1) })
+    view.label = labelWidget(row, cfg, fg, math.max(label_w, 1))
     if cols.icon then view.icon = RowView.iconWidget(row.icon, cfg, fg) end
     local trail = RowView.trailingText(row)
     if trail and cols.trail then view.trail = textWidget(trail, cfg.icon_face, { fgcolor = fg }) end
@@ -179,7 +193,7 @@ function RowView.paint(bb, view, cfg, x, y, w, h, state)
     local label_y = centerY(view.label, y, h)
     -- Icons center on the label's capitals, not on the row: fonts differ in
     -- where their text sits within their line height.
-    local mid = label_y + view.label:getBaseline() - cfg.cap_mid
+    local mid = label_y + (view.label.forced_baseline or view.label:getBaseline()) - cfg.cap_mid
     local function iconY(widget)
         return math.floor(mid - widget:getSize().h / 2 + 0.5)
     end

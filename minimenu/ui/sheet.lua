@@ -24,6 +24,9 @@ local Sheet = InputContainer:extend {
     build = nil, -- returns { title, rows, title_row?, subtitle? }, or nil to close
     watch = false, -- whether Store events rebuild
     min_width = 0, -- a fraction of the screen width
+    width = nil, -- a fixed width, as a fraction of the screen's shorter side
+    height = nil, -- of the area to stay in, from the top of the screen; all of it by default
+    start = nil, -- index of the row whose page shows first
     on_close = nil,
     -- Lightens the screen below. It freezes while the sheet is open: only for modal sheets.
     backdrop = false,
@@ -126,6 +129,7 @@ function Sheet:layout()
     local old = self.panel
     local focused = old and self.focus and old.rows[self.focus]
     local bounds = Metrics.widthBounds(self.screen.w, self.cfg)
+    local fixed_w = self.width and math.floor(math.min(self.screen.w, self.screen.h) * self.width)
     self.panel = Panel.new {
         rows = args.rows,
         cfg = self.cfg,
@@ -134,15 +138,17 @@ function Sheet:layout()
         title_row = args.title_row,
         title_cfg = args.title_row and Metrics.get(),
         subtitle = args.subtitle,
-        min_w = math.max(bounds.min_w, math.floor(self.screen.w * self.min_width), old and old.w or 0),
-        max_w = bounds.max_w,
+        min_w = fixed_w or math.max(bounds.min_w, math.floor(self.screen.w * self.min_width), old and old.w or 0),
+        max_w = fixed_w or bounds.max_w,
         page = old and old.page,
     }
     local margin = self.cfg.margin
-    local w, h = self.panel:measure(self.screen.h - 2 * margin)
-    local r = Anchor.fixed("center", { w = w, h = h }, self.screen, margin)
+    local area = { w = self.screen.w, h = self.height or self.screen.h }
+    local w, h = self.panel:measure(area.h - 2 * margin)
+    if not old and self.start then self.panel.page = self.panel:pageOf(self.start) end
+    local r = Anchor.fixed("center", { w = w, h = h }, area, margin)
     -- A rebuild keeps the width and top edge, so rows stay under the finger.
-    if old then r = Anchor.clampRect({ x = r.x, y = old.y, w = w, h = h }, self.screen, margin) end
+    if old then r = Anchor.clampRect({ x = r.x, y = old.y, w = w, h = h }, area, margin) end
     self.panel:layout(r.x, r.y, r.w, r.h)
     if old then old:free() end
     self:focusRow(focused and indexOf(args.rows, focused.id), self.focus_cell)
@@ -253,6 +259,9 @@ function Sheet:setPage(page)
     local panel = self.panel
     if page < 1 or page > panel:pageCount() or page == panel.page then return end
     panel:showPage(page)
+    -- Focus left behind would turn back to its page on the next key press.
+    self:focusRow(nil)
+    if self.focus_visible then self:ensureFocus() end
     self:dirty()
 end
 
@@ -279,7 +288,13 @@ end
 
 function Sheet:onHold(_, ges)
     local what, i, j = self.panel:hit(ges.pos.x, ges.pos.y)
-    if what == "row" or what == "cell" then self:activate("hold", i, j) end
+    if what == "row" or what == "cell" then
+        self:activate("hold", i, j)
+    elseif what == "prev" then
+        self:setPage(1)
+    elseif what == "next" then
+        self:setPage(self.panel:pageCount())
+    end
     return true
 end
 
