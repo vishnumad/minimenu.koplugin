@@ -452,7 +452,7 @@ local function checkedFont()
     end
 end
 
-test("Font lists families and applies each tapped one while it stays open", function()
+test("Font lists every style and applies each tapped one while it stays open", function()
     local tm = openSettings("Appearance")
     local preview = H.top()
     local panel = openFontPicker(tm)
@@ -460,10 +460,16 @@ test("Font lists families and applies each tapped one while it stays open", func
     assert(panel.rows[1].value, "the default is checked")
     assert(panel:dirtyRect().y + panel:dirtyRect().h <= preview.dimen.y, "the preview stays in view")
     local serif
+    local styles = {}
     for _, row in ipairs(panel.rows) do
-        assert(not (row.font or ""):match("NotoSerif%-Bold"), "one row per family")
+        if row.family == "Noto Serif" then table.insert(styles, row.label:lower()) end
         if row.label == "Noto Serif" then serif = row.font end
     end
+    eq(
+        "noto serif, noto serif bold, noto serif bold italic, noto serif italic",
+        table.concat(styles, ", "),
+        "a family's styles together, the regular one first"
+    )
     while not pcall(H.tapSheet, "Noto Serif") do
         H.key("RPgFwd")
     end
@@ -513,20 +519,6 @@ test("the font picker opens on the current font and loads one page of fonts", fu
     eq("/fonts/Many40.ttf", checkedFont())
     assert(opened["/fonts/Many40.ttf"], "the current font's page shows")
     assert(count <= page.last - page.first + 1, "only the page's fonts load")
-    H.key("Back")
-    Store.setSetting("font", nil)
-    closeSettings(tm)
-end)
-
-test("a bold font set earlier keeps its own row", function()
-    local bold
-    for file in pairs(require("fontlist").fontinfo) do
-        if file:match("NotoSerif%-Bold%.ttf$") then bold = file end
-    end
-    Store.setSetting("font", bold)
-    local tm = openSettings("Appearance")
-    openFontPicker(tm)
-    eq(bold, checkedFont())
     H.key("Back")
     Store.setSetting("font", nil)
     closeSettings(tm)
