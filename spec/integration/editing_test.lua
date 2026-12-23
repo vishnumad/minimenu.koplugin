@@ -420,6 +420,8 @@ end
 
 local function closeSettings(tm)
     tm:closeMenu()
+    -- The preview only notices on the next input.
+    H.UIManager:sendEvent(H.Event:new("MiniMenuTestInput"))
     H.drain()
 end
 
@@ -433,6 +435,114 @@ test("the Appearance page shows a live preview until it is left", function()
     Store.setSetting("padding", nil)
     H.key("Back")
     eq(false, H.UIManager:isWidgetShown(preview))
+    closeSettings(tm)
+end)
+
+local function openFontPicker(tm)
+    for _, it in ipairs(tm.item_table) do
+        if it.text_func and it.text_func():match("^Font: ") then tm:onMenuSelect(it) end
+    end
+    H.drain()
+    return H.sheet().panel
+end
+
+local function checkedFont()
+    for _, row in ipairs(H.sheet().panel.rows) do
+        if row.value then return row.font end
+    end
+end
+
+test("Font lists every style and applies each tapped one while it stays open", function()
+    local tm = openSettings("Appearance")
+    local preview = H.top()
+    local panel = openFontPicker(tm)
+    eq("Noto Sans (default)", panel.rows[1].label)
+    assert(panel.rows[1].value, "the default is checked")
+    assert(panel:dirtyRect().y + panel:dirtyRect().h <= preview.dimen.y, "the preview stays in view")
+    local serif
+    local styles = {}
+    for _, row in ipairs(panel.rows) do
+        if row.family == "Noto Serif" then table.insert(styles, row.label:lower()) end
+        if row.label == "Noto Serif" then serif = row.font end
+    end
+    eq(
+        "noto serif, noto serif bold, noto serif bold italic, noto serif italic",
+        table.concat(styles, ", "),
+        "a family's styles together, the regular one first"
+    )
+    while not pcall(H.tapSheet, "Noto Serif") do
+        H.key("RPgFwd")
+    end
+    eq(serif, Store.setting("font"))
+    eq(serif, checkedFont())
+    eq(serif, preview.panel.cfg.face.realname, "the preview shows it")
+    H.sheet():setPage(1)
+    H.tapSheet("Noto Sans (default)")
+    eq(nil, Store.setting("font"))
+    Store.setSetting("font", serif)
+    H.key("Back")
+    eq(nil, H.sheet())
+    H.menuEntry(tm, "Font: Noto Serif")
+    Store.setSetting("font", nil)
+    closeSettings(tm)
+end)
+
+test("the font picker opens on the current font and loads one page of fonts", function()
+    local Font = require("ui/font")
+    local FontList = require("fontlist")
+    local real = FontList.fontinfo
+    local many = {}
+    for file, info in pairs(real) do
+        many[file] = info
+    end
+    for i = 1, 60 do
+        many[("/fonts/Many%02d.ttf"):format(i)] = { { name = ("Many %02d"):format(i) } }
+    end
+    FontList.fontinfo = many
+    local get_face, opened = Font.getFace, {}
+    Font.getFace = function(self, font, ...)
+        if type(font) == "string" and font:match("^/fonts/") then
+            opened[font] = true
+            font = "cfont"
+        end
+        return get_face(self, font, ...)
+    end
+    Store.setSetting("font", "/fonts/Many40.ttf")
+    local tm = openSettings("Appearance")
+    opened = {}
+    local panel = openFontPicker(tm)
+    local page, count = panel.pages[panel.page], 0
+    for _ in pairs(opened) do
+        count = count + 1
+    end
+    Font.getFace, FontList.fontinfo = get_face, real
+    eq("/fonts/Many40.ttf", checkedFont())
+    assert(opened["/fonts/Many40.ttf"], "the current font's page shows")
+    assert(count <= page.last - page.first + 1, "only the page's fonts load")
+    H.key("Back")
+    Store.setSetting("font", nil)
+    closeSettings(tm)
+end)
+
+test("a preview too tall to leave room hides while the font picker is open", function()
+    Store.setSetting("font_size", 36)
+    Store.setSetting("row_spacing", 4)
+    local tm = openSettings("Appearance")
+    local preview = H.top()
+    local painted = 0
+    local paint = preview.panel.paintTo
+    openFontPicker(tm)
+    preview.panel.paintTo = function(...)
+        painted = painted + 1
+        return paint(...)
+    end
+    H.UIManager:setDirty("all", "ui")
+    H.drain()
+    eq(0, painted)
+    H.key("Back")
+    assert(painted > 0, "back once the picker closes")
+    Store.setSetting("font_size", nil)
+    Store.setSetting("row_spacing", nil)
     closeSettings(tm)
 end)
 

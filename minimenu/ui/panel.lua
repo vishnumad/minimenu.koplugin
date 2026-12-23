@@ -127,8 +127,12 @@ function Panel:measure(max_h)
     end
     local h = chrome + content_h + (#self.pages > 1 and cfg.pager_h or 0)
 
-    local w = self:naturalWidth() + 2 * cfg.pad + 2 * cfg.border
-    w = math.max(self.min_w or 0, math.min(w, self.max_w or w))
+    local w = self.min_w
+    -- Measuring every row is slow in long lists: skip it when the width is fixed.
+    if not (w and w == self.max_w) then
+        w = self:naturalWidth() + 2 * cfg.pad + 2 * cfg.border
+        w = math.max(self.min_w or 0, math.min(w, self.max_w or w))
+    end
     self.w, self.h = w, h
     return w, h
 end

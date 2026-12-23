@@ -263,30 +263,16 @@ local function spinItem(key, title, opts)
 end
 
 local function fontItem()
-    local ok, FontChooser = pcall(require, "ui/widget/fontchooser")
-    if not ok then return nil end
-    local Font = require("ui/font")
-    local FontList = require("fontlist")
-    local default
-    for file in pairs(FontList.fontinfo) do
-        if file:match("[^/]+$") == Font.fontmap.cfont then default = file end
-    end
+    local FontPicker = require("minimenu/ui/pickers/fonts")
     return {
         text_func = function()
-            local name = FontChooser.getFontNameText(Store.setting("font"))
-            return T(_("Font: %1"), name or _("default"))
+            return T(_("Font: %1"), FontPicker.name(Store.setting("font")) or _("default"))
         end,
         keep_menu_open = true,
         callback = function(tm)
-            UIManager:show(FontChooser:new {
-                title = _("Font"),
-                font_file = Store.setting("font") or default,
-                default_font_file = default,
-                callback = function(file)
-                    Store.setSetting("font", file ~= default and file or nil)
-                    tm:updateItems()
-                end,
-            })
+            FontPicker.show(function()
+                tm:updateItems()
+            end)
         end,
     }
 end
@@ -327,6 +313,7 @@ local function appearanceItems()
             max = 36,
             help_text = _("Text size in all menus. Rows and icons grow with it."),
         }),
+        fontItem(),
         spinItem("icon_scale", _("Icon size"), {
             min = 50,
             max = 200,
@@ -372,8 +359,6 @@ local function appearanceItems()
             end,
         },
     }
-    local font = fontItem()
-    if font then table.insert(items, 2, font) end
     items[#items].separator = true
     table.insert(items, resetAppearanceItem())
     return items

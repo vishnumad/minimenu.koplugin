@@ -1,7 +1,9 @@
 --[[--
 A sample menu in the bottom-left corner while the Appearance page is open,
 redrawn on every settings change. A toast, so taps reach the settings below;
-it closes itself once its TouchMenu leaves the page.
+it closes itself once its TouchMenu leaves the page. Toasts paint above
+every dialog, so one opened next to it stays in Preview.roomAbove or, when
+there is too little, covers it with Preview.hideUnder.
 ]]
 
 local Device = require("device")
@@ -23,6 +25,7 @@ local Preview = WidgetContainer:extend {
     toast = true,
     menu = nil, -- the TouchMenu
     page = nil, -- its item table this preview belongs to
+    cover = nil, -- see Preview.hideUnder
 }
 
 local function rows()
@@ -46,7 +49,21 @@ function Preview.show(page)
     if not (menu and menu.item_table) then return end
     local preview = Preview:new { menu = menu, page = page }
     UIManager:show(preview, "ui", preview.dimen)
+    Preview.current = preview
     return preview
+end
+
+--- The height above the open preview, or nil without one or when it is under half the screen.
+function Preview.roomAbove()
+    local y = Preview.current and Preview.current.dimen.y
+    return y and y >= Screen:getHeight() / 2 and y or nil
+end
+
+--- Hides the open preview, if any, for as long as `widget` is shown.
+function Preview.hideUnder(widget)
+    if not Preview.current then return end
+    Preview.current.cover = widget
+    UIManager:setDirty("all", "ui", Preview.current.dimen)
 end
 
 function Preview:init()
@@ -82,6 +99,7 @@ function Preview:rebuild()
 end
 
 function Preview:paintTo(bb)
+    if self.cover and UIManager:isWidgetShown(self.cover) then return end
     self.panel:paintTo(bb)
 end
 
@@ -101,6 +119,7 @@ end
 
 function Preview:onCloseWidget()
     self.closed = true
+    if Preview.current == self then Preview.current = nil end
     self.panel:free()
     self.unsubscribe()
 end
